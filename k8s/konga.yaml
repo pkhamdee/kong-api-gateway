@@ -1,0 +1,39 @@
+# Konga: read-only GUI for visualizing Kong configuration (matches the reference diagram).
+# It connects to the control plane Admin API. Management is done through Terraform/decK, not here.
+# Konga is a community tool; for an official UI use Kong Manager (Enterprise) or Konnect.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: konga
+  namespace: kong
+  labels: { app: konga }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: konga } }
+  template:
+    metadata: { labels: { app: konga } }
+    spec:
+      containers:
+        - name: konga
+          image: pantsel/konga:latest
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: TOKEN_SECRET
+              valueFrom:
+                secretKeyRef: { name: konga-secret, key: token }
+            # For persistence, point Konga at its own Postgres DB (DB_ADAPTER/DB_URI).
+          ports: [{ containerPort: 1337 }]
+          resources:
+            requests: { cpu: "100m", memory: 256Mi }
+            limits:   { cpu: "500m", memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: konga
+  namespace: kong
+spec:
+  selector: { app: konga }
+  ports: [{ port: 1337, targetPort: 1337 }]
+  # ClusterIP by default. Expose behind an authenticated ingress if you need remote access.

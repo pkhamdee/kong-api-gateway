@@ -1,0 +1,80 @@
+# API lifecycle, not just routing. These KongPlugin CRDs attach to Gateway API HTTPRoutes
+# (or Services) via the annotation  konghq.com/plugins: <comma,separated,names>
+# The Gateway API handles matching and routing; Kong adds auth, quotas, transforms, caching,
+# validation, and observability on top.
+
+# --- Authentication: OpenID Connect at the edge (offload login to your IdP) ---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata: { name: oidc-auth, namespace: kong-apps }
+plugin: openid-connect
+config:
+  issuer: https://keycloak.example.com/realms/apis
+  client_id: ["kong"]
+  scopes: ["openid", "email"]
+---
+# --- Rate limiting / quota (per consumer, cluster-wide policy) ---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata: { name: rate-limit-orders, namespace: kong-apps }
+plugin: rate-limiting
+config:
+  minute: 60
+  policy: redis            # cluster-wide counter; use "local" for per-node
+---
+# --- Transformation: shape requests for a legacy backend, no code change ---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata: { name: add-headers, namespace: kong-apps }
+plugin: request-transformer
+config:
+  add:
+    headers: ["X-Gateway: kong", "X-Api-Version: v2"]
+---
+# --- Traffic control: cache hot GETs at the gateway ---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata: { name: cache-reads, namespace: kong-apps }
+plugin: proxy-cache
+config:
+  response_code: [200]
+  request_method: ["GET"]
+  cache_ttl: 30
+---
+# --- Validation: reject payloads that don't match the contract ---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata: { name: validate-orders, namespace: kong-apps }
+plugin: request-validator
+config:
+  version: draft4
+  body_schema: |
+    {"type":"object","required":["item","qty"],
+     "properties":{"item":{"type":"string"},"qty":{"type":"integer","minimum":1}}}
+---
+# --- Observability: Prometheus metrics for everything ---
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: prometheus
+  labels: { global: "true" }     # applies cluster-wide
+plugin: prometheus
+---
+# Example: attach a subset to a route. The route stays a standard Gateway API HTTPRoute.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: orders
+  namespace: kong-apps
+  annotations:
+    konghq.com/plugins: oidc-auth,rate-limit-orders,validate-orders,cache-reads
+spec:
+  parentRefs:
+    - name: kong-external
+      namespace: kong
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /orders }
+      backendRefs:
+        - name: orders
+          port: 80

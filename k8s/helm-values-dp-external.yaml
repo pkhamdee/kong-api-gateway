@@ -1,0 +1,47 @@
+# Kong EXTERNAL data plane (hybrid mode). Serves PUBLIC traffic.
+# DB-less: pulls config from the control plane over the cluster channel and caches it locally,
+# so it keeps proxying even if the control plane or its database is down.
+#   helm upgrade --install kong-dp-external kong/kong -n kong -f helm-values-dp-external.yaml
+
+image:
+  repository: kong
+  tag: "3.9"
+
+env:
+  role: data_plane
+  database: "off"
+  cluster_control_plane: kong-cp-kong-cluster.kong.svc.cluster.local:8005
+  cluster_telemetry_endpoint: kong-cp-kong-clustertelemetry.kong.svc.cluster.local:8006
+  cluster_cert: /etc/secrets/kong-cluster-cert/tls.crt
+  cluster_cert_key: /etc/secrets/kong-cluster-cert/tls.key
+
+cluster:
+  enabled: true
+  tls:
+    enabled: true
+
+# Public entry point: exposed via the cloud/NKP load balancer.
+proxy:
+  enabled: true
+  type: LoadBalancer
+  annotations: {}        # add your NKP/MetalLB LB annotations here
+  http:
+    enabled: true
+  tls:
+    enabled: true
+
+admin:
+  enabled: false         # data planes have no Admin API
+ingressController:
+  enabled: false         # only the control plane runs KIC
+
+secretVolumes:
+  - kong-cluster-cert
+
+replicaCount: 3          # HA: survive a node loss, absorb traffic
+resources:
+  requests: { cpu: "1",   memory: 512Mi }
+  limits:   { cpu: "2",   memory: 2Gi }
+
+# Graceful connection draining on rolling restarts.
+terminationGracePeriodSeconds: 60

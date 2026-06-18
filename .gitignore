@@ -1,0 +1,6 @@
+compose/.env
+backups/
+*.tfstate
+*.tfstate.*
+.terraform/
+*.log

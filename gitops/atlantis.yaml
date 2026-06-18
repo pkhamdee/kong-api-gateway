@@ -1,0 +1,12 @@
+# Atlantis config: plan on every PR that touches the Terraform, apply only after approval.
+# This is what turns GitLab merge requests into Kong configuration changes.
+version: 3
+projects:
+  - name: kong-gateway
+    dir: gitops/terraform
+    workflow: default
+    autoplan:
+      enabled: true
+      when_modified: ["*.tf", "*.tfvars"]
+    # Require a human approval and a mergeable MR before `atlantis apply`.
+    apply_requirements: [approved, mergeable]

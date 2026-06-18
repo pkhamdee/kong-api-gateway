@@ -1,0 +1,65 @@
+# Kong control plane (hybrid mode). Helm: kong/kong.
+# Runs the Admin API, the Kubernetes Ingress Controller, and talks to Postgres.
+# It does NOT proxy traffic; the data planes do.
+#   helm upgrade --install kong-cp kong/kong -n kong -f helm-values-control-plane.yaml
+
+image:
+  repository: kong
+  tag: "3.9"
+
+env:
+  role: control_plane
+  database: postgres
+  pg_host: kong-pg-rw.kong.svc.cluster.local
+  pg_port: "5432"
+  pg_user: kong
+  pg_database: kong
+  pg_password:
+    valueFrom:
+      secretKeyRef:
+        name: kong-pg-app
+        key: password
+  cluster_cert: /etc/secrets/kong-cluster-cert/tls.crt
+  cluster_cert_key: /etc/secrets/kong-cluster-cert/tls.key
+
+# CP <-> DP mTLS channels.
+cluster:
+  enabled: true
+  type: ClusterIP
+  tls:
+    enabled: true
+    servicePort: 8005
+    containerPort: 8005
+clustertelemetry:
+  enabled: true
+  tls:
+    enabled: true
+    servicePort: 8006
+    containerPort: 8006
+
+# Admin API: cluster-internal only. Reach it via port-forward or an authenticated ingress.
+admin:
+  enabled: true
+  type: ClusterIP
+  http:
+    enabled: true
+
+proxy:
+  enabled: false        # control plane never serves consumer traffic
+
+# Run migrations automatically on install/upgrade.
+migrations:
+  preUpgrade: true
+  postUpgrade: true
+
+ingressController:
+  enabled: true
+  installCRDs: false    # install Gateway API + Kong CRDs separately (setup/20)
+
+secretVolumes:
+  - kong-cluster-cert
+
+replicaCount: 2         # HA control plane
+resources:
+  requests: { cpu: "500m", memory: 512Mi }
+  limits:   { cpu: "2",    memory: 2Gi }

@@ -1,0 +1,82 @@
+# Local Kong stack for testing the gateway patterns on one machine.
+# DB-backed single node (simplest runnable): Postgres + migrations + Kong + Konga + httpbin upstream.
+# Production uses hybrid mode with separate control/data planes (see ../k8s/).
+
+services:
+  kong-database:
+    image: postgres:${POSTGRES_VERSION}
+    environment:
+      POSTGRES_DB: ${KONG_PG_DATABASE}
+      POSTGRES_USER: ${KONG_PG_USER}
+      POSTGRES_PASSWORD: ${KONG_PG_PASSWORD}
+    volumes:
+      - kong_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KONG_PG_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: run schema migrations before Kong starts.
+  kong-migrations:
+    image: kong:${KONG_VERSION}
+    command: kong migrations bootstrap
+    depends_on:
+      kong-database:
+        condition: service_healthy
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: kong-database
+      KONG_PG_USER: ${KONG_PG_USER}
+      KONG_PG_PASSWORD: ${KONG_PG_PASSWORD}
+    restart: on-failure
+
+  kong:
+    image: kong:${KONG_VERSION}
+    depends_on:
+      kong-database:
+        condition: service_healthy
+      kong-migrations:
+        condition: service_completed_successfully
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: kong-database
+      KONG_PG_USER: ${KONG_PG_USER}
+      KONG_PG_PASSWORD: ${KONG_PG_PASSWORD}
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      # Admin API on all interfaces (local only). Lock this down in production.
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+      KONG_PROXY_LISTEN: "0.0.0.0:8000, 0.0.0.0:8443 ssl"
+    ports:
+      - "${PROXY_HTTP}:8000"
+      - "${PROXY_HTTPS}:8443"
+      - "${ADMIN_API}:8001"
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Read-only GUI (community tool). Manage config via Terraform/decK, not here.
+  konga:
+    image: pantsel/konga:latest
+    depends_on:
+      kong:
+        condition: service_healthy
+    environment:
+      TOKEN_SECRET: ${KONGA_TOKEN_SECRET}
+      NODE_ENV: production
+    ports:
+      - "${KONGA_PORT}:1337"
+
+  # Sample upstream microservice to route to.
+  httpbin:
+    image: kong/httpbin:latest
+    ports:
+      - "8080:80"
+
+volumes:
+  kong_pg_data:

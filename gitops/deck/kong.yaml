@@ -1,0 +1,33 @@
+# decK declarative config: the same gateway state as the Terraform, in Kong's native format.
+# Use this for GitOps-pure workflows, drift detection, and backups:
+#   deck gateway diff  --kong-addr http://localhost:8001 gitops/deck/kong.yaml
+#   deck gateway sync  --kong-addr http://localhost:8001 gitops/deck/kong.yaml
+#   deck gateway dump  --kong-addr http://localhost:8001 -o backup.yaml
+_format_version: "3.0"
+
+services:
+  - name: httpbin
+    url: http://httpbin.kong-apps.svc.cluster.local:80
+    routes:
+      - name: httpbin-route
+        paths:
+          - /httpbin
+        strip_path: true
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 60
+          policy: local
+      - name: key-auth
+      - name: correlation-id
+        config:
+          header_name: X-Request-Id
+          generator: uuid
+
+plugins:
+  - name: prometheus
+
+consumers:
+  - username: demo-consumer
+    keyauth_credentials:
+      - key: demo-secret-key
