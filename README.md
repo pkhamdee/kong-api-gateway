@@ -30,7 +30,10 @@ kong-api-gateway/
 │   ├── vault-helm-values.yaml         # HashiCorp Vault (HA, Raft) for secrets
 │   ├── kong-vault.yaml                # KongVault: reference Vault secrets via Kubernetes auth
 │   ├── monitoring/                    # ServiceMonitor + kube-prometheus-stack values
+│   ├── kong-logging.yaml              # http-log plugin -> Elastic Stack (Logstash)
 │   └── konga.yaml                     # Read-only GUI
+├── logstash/
+│   └── kong-http-log.conf   # receiving pipeline for the Elastic logging stack
 ├── gitops/                  # Config as code (the Atlantis + Terraform flow from the diagram)
 │   ├── terraform/           # Kong provider: services, routes, plugins; S3 state
 │   ├── atlantis.yaml
@@ -44,6 +47,7 @@ kong-api-gateway/
 │   ├── 40-plugins.sh
 │   ├── 50-vault.sh          # wire Kong to HashiCorp Vault
 │   ├── 60-monitoring.sh     # install kube-prometheus-stack + ServiceMonitor (K8s)
+│   ├── 70-logging-elastic.sh # ship API logs to the Elastic Stack via http-log (optional)
 │   └── run-all.sh
 ├── test/                    # Prove it works
 │   ├── smoke-test.sh        # admin /status, proxy reachable
@@ -98,6 +102,7 @@ export PROXY_URL="http://localhost:8000"
 | Plugins (auth, rate limit, metrics) | `setup/40-plugins.sh`, `test/plugin-test.sh` |
 | Secrets with HashiCorp Vault | `setup/50-vault.sh`, `k8s/kong-vault.yaml`, `k8s/vault-helm-values.yaml`, `test/vault-test.sh` |
 | Monitoring (Prometheus + Grafana) | `setup/60-monitoring.sh`, `k8s/monitoring/`, `compose/grafana/`, `test/metrics-test.sh` |
+| API logs to the Elastic Stack | `k8s/kong-logging.yaml`, `setup/70-logging-elastic.sh`, `logstash/kong-http-log.conf` |
 | Proving HA | `test/ha-failover-test.sh` |
 | Day-2 operations | everything in `day2/` |
 

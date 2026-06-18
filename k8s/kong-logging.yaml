@@ -1,0 +1,23 @@
+# Ship Kong API logs to the centralized Elastic Stack (see the "Centralize Log Solution with
+# the Elastic Stack" post/project). The http-log plugin posts a JSON object per request to the
+# Logstash HTTP input; Logstash writes it to a logs-kong.* data stream (LogsDB + ILM apply).
+#
+# Global here (every service/route). Scope it to specific routes by attaching to an HTTPRoute
+# with the konghq.com/plugins annotation instead.
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: http-log
+  labels:
+    global: "true"
+plugin: http-log
+config:
+  # Logstash HTTP input from the logging stack (adjust host/namespace to yours).
+  http_endpoint: http://logstash.logging.svc.cluster.local:8080
+  method: POST
+  content_type: application/json
+  # Batch and retry so a Logstash blip never blocks the proxy path.
+  queue:
+    max_batch_size: 10
+    max_coalescing_delay: 1
+    max_retry_time: 60
