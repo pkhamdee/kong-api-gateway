@@ -26,6 +26,7 @@ kong-api-gateway/
 │   ├── helm-values-dp-external.yaml   # Kong data plane: public traffic
 │   ├── helm-values-dp-internal.yaml   # Kong data plane: cluster-internal traffic
 │   ├── gateway-api.yaml               # GatewayClass + external/internal Gateways + HTTPRoute
+│   ├── traffic-patterns.yaml          # north-south vs east-west wiring + NetworkPolicy
 │   ├── kong-plugins.yaml              # API lifecycle: auth, quota, transform, cache, validate
 │   ├── vault-helm-values.yaml         # HashiCorp Vault (HA, Raft) for secrets
 │   ├── kong-vault.yaml                # KongVault: reference Vault secrets via Kubernetes auth
@@ -96,6 +97,7 @@ export PROXY_URL="http://localhost:8000"
 | Hybrid mode: CP + 2 data planes | `k8s/helm-values-*.yaml` |
 | HA Postgres for the control plane | `k8s/01-postgres-cnpg.yaml` |
 | Routing with the Gateway API | `k8s/gateway-api.yaml`, `setup/20-gateway-api.sh` |
+| North-south vs east-west traffic | `k8s/traffic-patterns.yaml` (external/internal routes + NetworkPolicy) |
 | API lifecycle beyond routing | `k8s/kong-plugins.yaml` (auth, quota, transform, cache, validate) |
 | GitOps with Terraform + Atlantis | `gitops/terraform/`, `gitops/atlantis.yaml` |
 | Declarative config / backup with decK | `gitops/deck/kong.yaml`, `day2/config-backup.sh` |
