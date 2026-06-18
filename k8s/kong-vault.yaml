@@ -1,0 +1,45 @@
+# Register HashiCorp Vault as a Kong secrets backend on Kubernetes, authenticating with the
+# Kong pod's ServiceAccount JWT (no static token in Git). Reference secrets in any plugin or
+# config field as {vault://my-hcv/<path>/<key>}.
+#
+# Vault-side setup (run once against your Vault):
+#   vault auth enable kubernetes
+#   vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc
+#   vault policy write kong-read - <<EOF
+#     path "secret/data/*" { capabilities = ["read"] }
+#   EOF
+#   vault write auth/kubernetes/role/kong \
+#     bound_service_account_names=kong-cp-kong \
+#     bound_service_account_namespaces=kong \
+#     policy=kong-read ttl=1h
+#   vault kv put secret/demo apikey=vault-stored-secret
+---
+apiVersion: configuration.konghq.com/v1alpha1
+kind: KongVault
+metadata:
+  name: my-hcv
+  annotations:
+    konghq.com/gatewayclass: kong
+spec:
+  backend: hcv
+  prefix: my-hcv
+  config:
+    protocol: http
+    host: vault.vault.svc.cluster.local
+    port: 8200
+    kv: v2
+    mount: secret
+    auth_method: kubernetes
+    kubernetes_role: kong
+    kubernetes_auth_path: kubernetes
+---
+# Example: a plugin that injects the Vault-resolved secret as a header. Kong fetches it from
+# Vault at request time; the value is never stored expanded in the config or in etcd.
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata: { name: vault-header, namespace: kong-apps }
+plugin: request-transformer
+config:
+  add:
+    headers:
+      - "X-Vault-Demo:{vault://my-hcv/demo/apikey}"

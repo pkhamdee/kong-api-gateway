@@ -1,0 +1,22 @@
+# Tell Prometheus (kube-prometheus-stack) to scrape Kong's metrics endpoint.
+# The `release: monitoring` label is how kube-prometheus-stack discovers ServiceMonitors
+# (it selects by the Helm release name). Adjust if you named the release differently.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kong
+  namespace: kong
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames: ["kong"]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kong
+  endpoints:
+    # Kong exposes the prometheus plugin metrics on the status listener (port 8100).
+    - targetPort: 8100
+      path: /metrics
+      interval: 15s
+      scheme: http

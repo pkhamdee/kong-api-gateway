@@ -20,7 +20,12 @@ admin_check POST "/services/${SVC_NAME}/plugins" \
   --data "config.generator=uuid"
 
 log "Prometheus metrics (cluster-wide, scrape /metrics on the Admin API)"
-admin_check POST "/plugins" --data "name=prometheus" || true
+admin_check POST "/plugins" \
+  --data "name=prometheus" \
+  --data "config.status_code_metrics=true" \
+  --data "config.latency_metrics=true" \
+  --data "config.bandwidth_metrics=true" \
+  --data "config.upstream_health_metrics=true" || true
 
 log "Creating a consumer + API key for testing"
 admin_check PUT "/consumers/demo-consumer" >/dev/null

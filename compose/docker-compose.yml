@@ -78,5 +78,47 @@ services:
     ports:
       - "8080:80"
 
+  # HashiCorp Vault (dev mode) — secrets backend Kong references via {vault://...}.
+  # Dev mode is in-memory and unsealed with a known root token; NEVER use it in production.
+  vault:
+    image: hashicorp/vault:${VAULT_VERSION}
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_DEV_ROOT_TOKEN}
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+      VAULT_ADDR: "http://0.0.0.0:8200"
+    ports:
+      - "${VAULT_PORT}:8200"
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Prometheus scrapes Kong's /metrics (prometheus plugin).
+  prometheus:
+    image: prom/prometheus:${PROMETHEUS_VERSION}
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT}:9090"
+
+  # Grafana (OSS) with the Prometheus datasource and a slim Kong dashboard pre-provisioned.
+  grafana:
+    image: grafana/grafana-oss:${GRAFANA_VERSION}
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT}:3000"
+
 volumes:
   kong_pg_data:
+  grafana_data:

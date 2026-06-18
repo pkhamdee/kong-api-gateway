@@ -14,9 +14,11 @@ Built and verified against **Kong Gateway 3.x** and **Kong Ingress Controller 3.
 
 ```
 kong-api-gateway/
-├── compose/                 # Local DB-backed Kong + Postgres + Konga + httpbin upstream
-│   ├── docker-compose.yml
-│   └── .env.example
+├── compose/                 # Local end-to-end stack on one machine
+│   ├── docker-compose.yml   #   Kong + Postgres + Konga + httpbin + Vault + Prometheus + Grafana
+│   ├── .env.example
+│   ├── prometheus/          #   scrape config for Kong /metrics
+│   └── grafana/             #   datasource + slim Kong dashboard (provisioned)
 ├── k8s/                     # Kubernetes (NKP) production manifests
 │   ├── 00-namespaces.yaml
 │   ├── 01-postgres-cnpg.yaml          # HA Postgres (CloudNativePG) for the control plane
@@ -25,6 +27,9 @@ kong-api-gateway/
 │   ├── helm-values-dp-internal.yaml   # Kong data plane: cluster-internal traffic
 │   ├── gateway-api.yaml               # GatewayClass + external/internal Gateways + HTTPRoute
 │   ├── kong-plugins.yaml              # API lifecycle: auth, quota, transform, cache, validate
+│   ├── vault-helm-values.yaml         # HashiCorp Vault (HA, Raft) for secrets
+│   ├── kong-vault.yaml                # KongVault: reference Vault secrets via Kubernetes auth
+│   ├── monitoring/                    # ServiceMonitor + kube-prometheus-stack values
 │   └── konga.yaml                     # Read-only GUI
 ├── gitops/                  # Config as code (the Atlantis + Terraform flow from the diagram)
 │   ├── terraform/           # Kong provider: services, routes, plugins; S3 state
@@ -37,11 +42,15 @@ kong-api-gateway/
 │   ├── 20-gateway-api.sh
 │   ├── 30-sample-service.sh
 │   ├── 40-plugins.sh
+│   ├── 50-vault.sh          # wire Kong to HashiCorp Vault
+│   ├── 60-monitoring.sh     # install kube-prometheus-stack + ServiceMonitor (K8s)
 │   └── run-all.sh
 ├── test/                    # Prove it works
 │   ├── smoke-test.sh        # admin /status, proxy reachable
 │   ├── route-test.sh        # request reaches the upstream through the gateway
 │   ├── plugin-test.sh       # 401 without key, 429 over rate limit
+│   ├── vault-test.sh        # Kong resolves a {vault://...} reference
+│   ├── metrics-test.sh      # Prometheus metrics exposed
 │   └── ha-failover-test.sh  # kill a data plane / control plane, traffic continues
 └── day2/                    # Operate it
     ├── health-check.sh
@@ -60,20 +69,21 @@ kong-api-gateway/
 ```bash
 cd compose
 cp .env.example .env          # set passwords
-docker compose up -d          # Kong + Postgres + Konga + httpbin
+docker compose up -d          # Kong + Postgres + Konga + httpbin + Vault + Prometheus + Grafana
 cd ..
 
 export ADMIN_URL="http://localhost:8001"
 export PROXY_URL="http://localhost:8000"
 
-./setup/30-sample-service.sh  # register the httpbin service + route
-./setup/40-plugins.sh         # rate-limiting, key-auth, prometheus
-./test/smoke-test.sh
-./test/route-test.sh
-./test/plugin-test.sh
+./setup/run-all.sh            # service, route, plugins, Vault
+./test/smoke-test.sh && ./test/route-test.sh && ./test/plugin-test.sh
+./test/vault-test.sh          # Kong resolves a {vault://...} secret
+./test/metrics-test.sh        # Prometheus metrics exposed
 ```
 
-Konga (read-only GUI): <http://localhost:1337>.
+- Konga (read-only GUI): <http://localhost:1337>
+- Grafana: <http://localhost:3000> (admin / `GRAFANA_PASSWORD`; import dashboard **7424** for the full Kong board)
+- Prometheus: <http://localhost:9090>  ·  Vault: <http://localhost:8200> (token `root`)
 
 ## How this maps to the blog post
 
@@ -86,6 +96,8 @@ Konga (read-only GUI): <http://localhost:1337>.
 | GitOps with Terraform + Atlantis | `gitops/terraform/`, `gitops/atlantis.yaml` |
 | Declarative config / backup with decK | `gitops/deck/kong.yaml`, `day2/config-backup.sh` |
 | Plugins (auth, rate limit, metrics) | `setup/40-plugins.sh`, `test/plugin-test.sh` |
+| Secrets with HashiCorp Vault | `setup/50-vault.sh`, `k8s/kong-vault.yaml`, `k8s/vault-helm-values.yaml`, `test/vault-test.sh` |
+| Monitoring (Prometheus + Grafana) | `setup/60-monitoring.sh`, `k8s/monitoring/`, `compose/grafana/`, `test/metrics-test.sh` |
 | Proving HA | `test/ha-failover-test.sh` |
 | Day-2 operations | everything in `day2/` |
 

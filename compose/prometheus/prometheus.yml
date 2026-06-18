@@ -1,0 +1,10 @@
+# Scrape Kong's Prometheus plugin metrics. The plugin (enabled by setup/40-plugins.sh)
+# exposes /metrics on the Admin API port (8001 in this local stack).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: kong
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["kong:8001"]

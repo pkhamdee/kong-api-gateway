@@ -1,0 +1,39 @@
+# HashiCorp Vault (community/OSS) in HA mode with integrated Raft storage.
+#   helm repo add hashicorp https://helm.releases.hashicorp.com
+#   helm upgrade --install vault hashicorp/vault -n vault --create-namespace -f vault-helm-values.yaml
+#
+# After install you must initialize and unseal once:
+#   kubectl -n vault exec -it vault-0 -- vault operator init   # save the unseal keys + root token
+#   kubectl -n vault exec -it vault-0 -- vault operator unseal  # repeat on vault-1, vault-2 (raft join)
+#
+# Then enable the Kubernetes auth method and a policy so Kong can read secrets (see kong-vault.yaml).
+
+server:
+  ha:
+    enabled: true
+    raft:
+      enabled: true
+      setNodeId: true
+  dataStorage:
+    enabled: true
+    size: 10Gi
+    storageClass: ""          # set your NKP storage class
+  affinity: |
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ template "vault.name" . }}
+          topologyKey: kubernetes.io/hostname
+  resources:
+    requests: { cpu: "250m", memory: 256Mi }
+    limits:   { cpu: "500m", memory: 512Mi }
+
+# The agent injector is optional; Kong reads secrets through its own Vault backend, not the
+# sidecar, so you can leave it off if Kong is the only consumer.
+injector:
+  enabled: false
+
+ui:
+  enabled: true
+  serviceType: ClusterIP
